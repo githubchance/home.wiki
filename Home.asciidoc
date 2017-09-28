@@ -53,10 +53,10 @@ fujifilm001
 Connect-VIServer -Server [vCenterIP or FQDN] -User [ユーザー名] -Password [パスワード]
 Connect-VIServer -Server 10.2.107.79 -User root -Password fujifilm001
 
-Connect-VIServer -Server 10.2.107.96 -User Administrator@vSphere.local -Password L.berger252
-Get-VM | Select Name, @{N="IP";E={@($_.Guest.IPAddress)}} >> C:\work\ServiceList10.2.107.79.txt
+Connect-VIServer -Server xx.xx.xx.xx -User Administrator@vSphere.local -Password password
+Get-VM | Select Name, @{N="IP";E={@($_.Guest.IPAddress)}} >> C:\work\ServiceList.txt
 
-Get-VM | Select Name, @{N="IP";E={@($_.Guest.IPAddress)}} >> C:\work\ServiceList10.2.107.96.txt
+Get-VM | Select Name, @{N="IP";E={@($_.Guest.IPAddress)}} >> C:\work\ServiceList.txt
 
 end-------powershell-memo
 
@@ -625,9 +625,9 @@ LOOPCNT=0
 MAXNUM=90
 
 # ログファイル
-TMPLOG=/mnt/storage01/atn_db/logs/bupatnrm.log
+TMPLOG=/mnt/storage01/db/logs/rm.log
 
-date "+%Y/%m/%d %T INFO:bupatnrm start" >> $TMPLOG
+date "+%Y/%m/%d %T INFO:rm start" >> $TMPLOG
 
 # md5チェックファイル
 md5file="/mnt/storage01/atn_db/atn_db_backup/md5.out"
@@ -662,4 +662,4 @@ fi
 LOOPCNT=`expr $LOOPCNT + 1`
 done
 
-date "+%Y/%m/%d %T INFO:bupatnrm end" >> $TMPLOG
+date "+%Y/%m/%d %T INFO:rm end" >> $TMPLOG
