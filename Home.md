@@ -389,7 +389,6 @@ vi
 -------------------------
 scp ローカルファイルのPATH ユーザ名@ホスト名:/リモート先のPATH
 scp ユーザ名@ホスト名:/リモート先のPATH ユーザ名@ホスト名:/リモート先のPATH
-scp root@10.2.118.152:/ifs/pkg/IsilonLogs-opj-isilon-20170221-164246.tgz ffsadm@10.2.118.77:/home/ffsadm/20160602
 
 
 ▼ apacheログを集計する
@@ -476,8 +475,7 @@ PNSからDMZへ
 crontab -l -u root
 crontab -e -u root
 
-### for Site-Roc monitoring test (FFS-NSS)
-### */1 * * * * echo "FFS-TEST settings conflict with policy" >> /var/log/messages
+### */1 * * * * echo "TEST settings conflict with policy" >> /var/log/messages
 
 ▼ du
 -------------------------
