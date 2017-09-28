@@ -47,11 +47,8 @@ dir \\10.2.118.152\wpspb\dbbackup\wpsdb
 | Select-String -Pattern ".*trn"
 | Select-String -Pattern ".*bak"
 
-10.2.107.79
-root
-fujifilm001
 Connect-VIServer -Server [vCenterIP or FQDN] -User [ユーザー名] -Password [パスワード]
-Connect-VIServer -Server 10.2.107.79 -User root -Password fujifilm001
+Connect-VIServer -Server xx.xx.xx.xx -User root -Password xxxxxx
 
 Connect-VIServer -Server xx.xx.xx.xx -User Administrator@vSphere.local -Password password
 Get-VM | Select Name, @{N="IP";E={@($_.Guest.IPAddress)}} >> C:\work\ServiceList.txt
