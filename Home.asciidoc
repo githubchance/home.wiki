@@ -663,3 +663,170 @@ LOOPCNT=`expr $LOOPCNT + 1`
 done
 
 date "+%Y/%m/%d %T INFO:rm end" >> $TMPLOG
+
+# ****************************************************************************
+# スクリプト名：robocopymd5check.ps1
+# ****************************************************************************
+
+# 今日の日付
+$Date = Get-Date
+
+# ログファイルの日付フォーマット作成
+$fileName = (Get-Date $Date -Format "yyyyMMdd")
+
+# logファイル存在チェック
+$logfileCreat = (Test-Path D:\MSSQL\log\$fileName.log)
+
+# logファイル無ければ作成
+if($logfileCreat){
+    #ファイルが存在する場合はこちらが実行されます。
+    Write-Output  "ファイルは存在します。" | Add-Content D:\MSSQL\log\$fileName.log
+}else{
+    New-Item D:\MSSQL\log\$fileName.log -ItemType File
+} 
+
+# ****************************************************************************
+# PRINCIPALか確認処理
+# ****************************************************************************
+# Invoke-Sqlcmd -InputFileでSQL文発行　SQLはPRINCIPALの状態かMirrorの状態か確認　 SQLのSelect出力結果をログファイルに出力
+Invoke-Sqlcmd -InputFile "D:\FFS\Script\PrincipalCheckSQLCmd.sql" | Out-File -filePath "D:\MSSQL\Log\PrincipalCheck.log"
+
+# PRINCIPALをSelect-Stringで検索し変数に代入
+$searchResults = Select-String -Pattern "PRINCIPAL" D:\MSSQL\Log\PrincipalCheck.log
+#$searchResults = Select-String -Pattern "MIRRORTEST" D:\MSSQL\Log\PrincipalCheck.log
+
+# Select-Stringで文字列がなければエラー出力する。
+if ($searchResults -eq $null) {
+    Write-Output "ERROR No matches found PRINCIPAL" | Add-Content D:\MSSQL\log\$fileName.log
+    exit 1
+} else {
+    Write-Output "Matches found PRINCIPAL" | Add-Content D:\MSSQL\log\$fileName.log
+}
+
+# ****************************************************************************
+# md5ファイル作成処理
+# ****************************************************************************
+
+# md5ファイル
+$md5FormerFile = "D:\FFS\md5File\bakFormerFile.md5"
+$md5TargetFile = "D:\FFS\md5File\bakTargetFile.md5"
+
+# md5チェック用のファイルを作成
+New-Item  -force  $md5FormerFile -ItemType File
+New-Item  -force  $md5TargetFile -ItemType File
+
+# コピー元ディレクトリ
+$AtnCopySource = 'D:\MSSQL\Backup'
+
+# コピー先ディレクトリ（isilonのディレクトリが完成したら以下のファイルパスを書き換える）
+#$IsilonBackupDirectory = 'D:\FFS\copyTarget'
+$IsilonBackupDirectory = 'Z:\'
+
+$atnLines = (Get-ChildItem "$AtnCopySource\*\*.bak" | Sort-Object name | Select-Object -Last 6 ).FullName -as [string[]]
+
+# 各行が$lineに代入されるので、それを使用して処理
+foreach ($atnLine in $atnLines) {
+Get-FileHash -Algorithm MD5 "$atnLine" | Select-Object Hash | Add-Content $md5FormerFile
+}
+
+# atn-dbローカルのbakファイルからmd5ハッシュを作成
+
+# ****************************************************************************
+# コピー処理
+# ****************************************************************************
+
+# windowsのコマンド呼び出し
+$cmd = "robocopy"
+
+# robocopyコマンド実行
+start-process -wait $cmd "$AtnCopySource $IsilonBackupDirectory /W:5 /R:10 /E /log+:D:\MSSQL\log\$fileName.log /tee  /NP /XJD /XJF /XF *.trn"
+
+# ****************************************************************************
+# md5ファイルチェック処理
+# ****************************************************************************
+#$md5TargetFileHash = Get-FileHash -Algorithm MD5 "$IsilonBackupDirectory\*\*.bak"  | Select-Object Hash
+
+# 6個最新版ファイルを変数に入れる
+$atnIsilonLines = (Get-ChildItem "$IsilonBackupDirectory\*\*.bak" | Sort-Object name | Select-Object -Last 6 ).FullName -as [string[]]
+
+# 各行が$lineに代入されるので、それを使用して処理
+foreach ($atnIsilonLine in $atnIsilonLines) {
+Get-FileHash -Algorithm MD5 "$atnIsilonLine" | Select-Object Hash | Add-Content $md5TargetFile
+}
+
+# 比較する前に出力されたMD5ファイルの中身を変数に入れる
+$antMD5 = Get-Content $md5FormerFile
+$isilonantMD5 = Get-Content $md5TargetFile
+
+# カウントのための変数
+$Differences = 0
+
+# md5ハッシュの差分の数を比較する
+diff $antMD5 $isilonantMD5 -in | % {if($_.sideindicator -ne "==") {$Differences+=1}}
+#write-host $Differences
+
+# md5ハッシュの差分の数が1以上であればエラー出力
+if($Differences -gt 1){
+  Write-Output "ERROR MD5 file is different." | Add-Content D:\MSSQL\log\$fileName.log
+}else{
+  Write-Output "OK MD5 file" | Add-Content D:\MSSQL\log\$fileName.log
+}
+
+# ****************************************************************************
+# bakファイル logファイル削除処理
+# ****************************************************************************
+
+# bak削除対象ファイル
+$removebakFileName = "*.bak"
+
+# 削除対象パス
+#$bakRemovePath = "D:\FFS\copyTarget"
+#$bakGetPath = $bakRemovePath + "\*.*"
+$bakGetPath = 'Z:\'
+
+# 削除する16日前の日付指定
+$bakRemoveDays = 15
+#$bakRemoveDays = 6
+
+# 取得(最終更新年月日)LastWriteTime
+$bakremoveFiles = Get-ChildItem $bakGetPath -Recurse -include $removebakFileName | Where-Object {$_.LastWriteTime -lt (Get-Date).Adddays(-$bakRemoveDays)} 
+
+# 削除実行
+If ($bakremoveFiles.Count -gt 0) {
+Remove-Item $bakremoveFiles
+#echo "$bakremoveFiles Remeve"
+Write-Output "$bakremoveFiles Remeve" | Add-Content D:\MSSQL\log\$FileName.log
+}
+
+# log削除対象ファイル
+$removelogFileName = "*.log"
+
+# 削除対象パス
+$logRemovePath = "D:\MSSQL\Log"
+$logGetPath = $logRemovePath + "\*.*"
+
+# 削除する500日前の日付指定
+$logRemoveDays = 500
+#$logRemoveDays = 1
+
+# 取得(最終更新年月日)LastWriteTime
+$logremoveFiles = Get-ChildItem $logGetPath -include $removelogFileName | Where-Object {$_.LastWriteTime -lt (Get-Date).Adddays(-$logRemoveDays)} 
+
+# 削除実行
+If ($logremoveFiles.Count -gt 0) {
+Remove-Item $logremoveFiles
+#echo "$logremoveFiles Remeve"
+Write-Output "$logremoveFiles Remeve" | Add-Content D:\MSSQL\log\$FileName.log
+}
+
+# PrincipalCheckSQLCmd.sql
+
+SELECT
+     DB_NAME(database_id) [DBName]
+    ,mirroring_role_desc
+    ,mirroring_state_desc
+    ,mirroring_witness_state_desc
+FROM
+    sys.database_mirroring
+WHERE
+    mirroring_guid IS NOT NULL
