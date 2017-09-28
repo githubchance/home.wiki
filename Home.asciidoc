@@ -613,3 +613,53 @@ else
 fi
 
 date "+%Y/%m/%d %T INFO:rsync backup end" >> $TMPLOG
+
+#!/bin/bash
+# ****************************************************************************
+# スクリプト名：rm.sh
+# ****************************************************************************
+
+#カウントのための変数
+LOOPCNT=0
+#残すファイル数の指定。6ディレクトリで15ファイルづつ残すので90を指定
+MAXNUM=90
+
+# ログファイル
+TMPLOG=/mnt/storage01/atn_db/logs/bupatnrm.log
+
+date "+%Y/%m/%d %T INFO:bupatnrm start" >> $TMPLOG
+
+# md5チェックファイル
+md5file="/mnt/storage01/atn_db/atn_db_backup/md5.out"
+bupmd5file="/mnt/storage01/atn_db/atn_db_backup/bupmd5.out"
+
+# バックアップ作成先ディレクトリのパス
+DESTDIR="/mnt/storage01/atn_db/atn_db_backup/"
+
+md5sum $DESTDIR/*/*.bak | awk '{ print $1 }' > $bupmd5file
+
+sort -u $md5file -o $md5file
+sort -u $bupmd5file -o $bupmd5file
+
+#md5ファイルに差分があるかないか確認-qは違いの詳細は出力しないオプション
+if diff -q $md5file $bupmd5file >/dev/null ; then
+   echo "md5 OK" >> $TMPLOG
+else
+   echo "ERROR md5 different." >> $TMPLOG
+   exit 1
+fi
+
+
+#削除対象の.bakファイル古い順に並び替えて一覧取得
+FILELIST=`ls -t $DESTDIR/*/*.bak`
+
+#削除対象の一覧がMAXNUM(90)より大きければ真かつファイルであれば削除する
+for DELFNAME in $FILELIST; do
+if [ $LOOPCNT -gt $MAXNUM -a -f $DELFNAME ]; then
+rm -f $DELFNAME
+echo "$DELFNAME was deleted!" >> $TMPLOG
+fi
+LOOPCNT=`expr $LOOPCNT + 1`
+done
+
+date "+%Y/%m/%d %T INFO:bupatnrm end" >> $TMPLOG
