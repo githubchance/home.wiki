@@ -547,3 +547,69 @@ C:\LocalRepository\Public\20.インフラ設計\29.移行設計
 snmpstatus -v 2c -c OpjAndWatch pcs17
 
 Get-Process -Name SNMP
+
+#!/bin/bash
+# ****************************************************************************
+# 
+# ****************************************************************************
+# nagiosでマウントポイントの監視を別途しているため本shell内では存在チェックをしていない
+SOURCEDIR=/cus/mnt/StorageArea/atn_db_backup
+
+# バックアップ作成先ディレクトリのパス
+DESTDIR=ffsadm@hostname:/mnt/storage01/atn_db/
+
+# ログファイル logrotet.dでローテートする
+TMPLOG=/cus/logs/backup/send_check/atnmssqlrsync.log
+
+# 沖縄DCのbup1にssh通信するための鍵ファイル
+IDRSA='/cus/home/.ssh/rsyncbup/id_rsa_rsyncbup'
+
+# ログファイルの存在チェック。存在しなければ作成
+if [ ! -e $TMPLOG ]; then
+    echo "$TMPLOG NOT found." >> $TMPLOG
+    touch $TMPLOG # touchコマンドを利用してログ用の空ファイルを作成
+    echo "$TMPLOG was created.\n" >>$TMPLOG
+fi
+
+# 最新ファイル取得
+LATESTBAKFILE="`ls -ltR $SOURCEDIR/*/*.bak | head -n 1 | gawk '{print $9}'`"
+
+# 最新ファイルのタイムスタンプ取得
+TIMESTAMP=`stat -c %y $LATESTBAKFILE |date -f - +%y%m%d`
+
+#本日の日付を取得
+TODAYDRSV=`date +%y%m%d`
+
+# 最新bakファイルがあるかチェック。無ければエラー処理
+if [ $TIMESTAMP -ne $TODAYDRSV ]; then
+    echo "ERROR There is no NewBAKFile." >> $TMPLOG
+    exit 1
+fi
+
+# 鍵ファイルの存在チェック。無ければエラー処理
+if [ ! -e $IDRSA ]; then
+    echo "ERROR $IDRSA NOT found." >> $TMPLOG
+    exit 1
+fi
+
+date "+%Y/%m/%d %T INFO:rsync backup start" >> $TMPLOG
+
+md5sum "$SOURCEDIR"/*/*.bak | awk '{ print $1 }' > "$SOURCEDIR/md5.out"
+
+# -a コピー元のファイルと同一条件でコピーする
+# -u 転送先に既にファイルが存在し、転送先のタイムスタンプの方が新しい場合は転送しない
+# -z データ転送時に圧縮
+# --block-size=1252 デフォルトは700。処理を早くするために1252を指定
+rsync -auvz --block-size=1252 -e "ssh -i $IDRSA" $SOURCEDIR $DESTDIR >> $TMPLOG 2>&1
+
+code=$?
+
+# $codeが0でない場合の処理（正常終了でない場合）
+if [ $code -eq 0 ]; then
+    date "+%Y/%m/%d %T INFO:rsync OK" >> $TMPLOG
+else
+    date "+%Y/%m/%d %T ERROR:rsync NG ERROR is /cus/script/atnmssqlrsync.sh" >> $TMPLOG
+    exit 1
+fi
+
+date "+%Y/%m/%d %T INFO:rsync backup end" >> $TMPLOG
